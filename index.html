@@ -60,8 +60,14 @@
   .btn:disabled{opacity:.45;cursor:not-allowed}
   .panel{width:300px;flex:0 0 300px;background:var(--panel);border-left:1px solid var(--line);overflow:auto;padding:16px}
   .panel.hidden{display:none}
-  #canvas-wrap:fullscreen{width:100%;height:100%}
-  .fs-fallback{position:fixed !important;inset:0;z-index:100;width:100% !important;height:100% !important}
+  .app:fullscreen{width:100%;height:100%;background:var(--bg)}
+  .app:fullscreen .stage{flex:1;min-height:0}
+  .app:fullscreen .panel{overflow:auto}
+  .app.fs-fallback{position:fixed;inset:0;z-index:100;width:100%;height:100dvh;display:flex;flex-direction:column;background:var(--bg)}
+  .app.fs-fallback .stage{flex:1;min-height:0}
+  .app.fs-fallback .panel{overflow:auto}
+  .fs-float{position:absolute;top:12px;right:12px;z-index:8;background:var(--accent);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:12px 18px;font-size:14px;font-weight:800;min-height:48px;box-shadow:0 4px 16px rgba(0,0,0,.45)}
+  .fs-float:active{transform:scale(.97)}
   .panel h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:20px 0 10px}
   .panel h2:first-child{margin-top:0}
   .panel p,.panel li{font-size:13.5px;line-height:1.55;color:var(--muted)}
@@ -90,16 +96,25 @@
   .small{font-size:12px !important}
   #err{position:absolute;inset:auto 12px 110px 12px;background:#7f1d1d;color:#fff;padding:10px 12px;border-radius:10px;font-size:13px;display:none;z-index:30}
   @media(max-width:860px){
-    .stage{flex-direction:column}
-    .panel{width:auto;flex:0 0 auto;max-height:42dvh;border-left:none;border-top:1px solid var(--line)}
-    #canvas-wrap{min-height:50dvh}
-    .hud-top-left{max-width:240px}
+    /* Phone: the page scrolls as one piece — viewer, then text below it.
+       Nothing is pinned, so no text ever scrolls behind the viewer box. */
+    body{overflow:auto}
+    .app{height:auto;min-height:100dvh}
+    .stage{flex-direction:column;flex:0 0 auto}
+    #canvas-wrap{flex:0 0 auto;width:100%;height:62dvh;min-height:340px}
+    .panel{width:auto;flex:0 0 auto;max-height:none;overflow:visible;border-left:none;border-top:1px solid var(--line)}
+    /* Inside full screen the workspace fills the phone again, panel included */
+    .app:fullscreen .stage,.app.fs-fallback .stage{flex:1;min-height:0}
+    .app:fullscreen #canvas-wrap,.app.fs-fallback #canvas-wrap{flex:1 1 auto;height:auto;min-height:0}
+    .app:fullscreen .panel,.app.fs-fallback .panel{flex:0 1 36dvh;max-height:36dvh;overflow:auto}
+    .hud-top-left{max-width:calc(100% - 158px)}
     .hint{display:none}
     .brand p{display:none}
     .flightbar{padding:8px}
     .pad{padding:8px}
     .dpad{grid-template-columns:40px 40px 40px;grid-template-rows:40px 40px 40px}
     .dpad button,.vert button{width:40px;height:40px}
+    .fs-float{top:10px;right:10px}
   }
 </style>
 </head>
@@ -178,6 +193,7 @@
           </div>
         </div>
       </div>
+      <button class="fs-float" id="btn-fs-float" aria-label="Open the workspace full screen">⛶ Full screen</button>
     </div>
 
     <aside class="panel" aria-label="Schematic and build settings">
@@ -752,16 +768,25 @@ git push
     document.getElementById('t-mode').textContent = name==='bot' ? 'FIGURE' : (state.exploded ? 'SCHEMATIC' : 'HOVER');
   }
   document.querySelectorAll('[data-model]').forEach(function(b){ b.addEventListener('click',function(){ setModel(b.dataset.model); }); });
+  // Full screen takes the WHOLE workspace (top bar + viewer + specs panel),
+  // so the drone switcher and every modify control stay reachable inside it.
+  var appEl=document.querySelector('.app');
   var fsBtn=document.getElementById('btn-fs');
-  fsBtn.addEventListener('click',function(){
+  var fsFloat=document.getElementById('btn-fs-float');
+  function syncFsLabels(){
+    var on= !!document.fullscreenElement || appEl.classList.contains('fs-fallback');
+    fsBtn.textContent= on?'⛶ Exit full screen':'⛶ Full screen';
+    fsFloat.textContent= on?'⛶ Exit':'⛶ Full screen';
+  }
+  function toggleFS(){
     if(document.fullscreenElement){ document.exitFullscreen(); }
-    else if(wrap.requestFullscreen){ wrap.requestFullscreen(); }
-    else { wrap.classList.toggle('fs-fallback'); setTimeout(resize,60); }
-  });
-  document.addEventListener('fullscreenchange',function(){
-    fsBtn.textContent = document.fullscreenElement ? '⛶ Exit full screen' : '⛶ Full screen';
-    setTimeout(resize,60);
-  });
+    else if(appEl.classList.contains('fs-fallback')){ appEl.classList.remove('fs-fallback'); syncFsLabels(); setTimeout(resize,60); }
+    else if(appEl.requestFullscreen){ appEl.requestFullscreen(); }
+    else { appEl.classList.add('fs-fallback'); syncFsLabels(); setTimeout(resize,60); }
+  }
+  fsBtn.addEventListener('click',toggleFS);
+  fsFloat.addEventListener('click',toggleFS);
+  document.addEventListener('fullscreenchange',function(){ syncFsLabels(); setTimeout(resize,60); });
   document.getElementById('btn-panel').addEventListener('click',function(){
     document.querySelector('.panel').classList.toggle('hidden');
     setTimeout(resize,60);
